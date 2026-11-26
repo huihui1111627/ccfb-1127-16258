@@ -14,5 +14,7 @@ credentials*.json
 .pypirc
 node_modules/
 __pycache__/
+bin/
+*.test
 .venv/
 venv/

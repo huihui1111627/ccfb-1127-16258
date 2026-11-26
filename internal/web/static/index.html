@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>轮渡票务 Shadow Diff 控制台</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #e4e7ec;
+      --blue: #175cd3;
+      --blue-bg: #eff8ff;
+      --red: #b42318;
+      --red-bg: #fef3f2;
+      --amber: #b54708;
+      --amber-bg: #fffaeb;
+      --green: #067647;
+      --green-bg: #ecfdf3;
+      --purple: #6941c6;
+      --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.08);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    header {
+      background: linear-gradient(120deg, #0b4a8f, #175cd3 55%, #2e90fa);
+      color: white;
+      padding: 22px 28px 18px;
+    }
+    header h1 { margin: 0 0 4px; font-size: 22px; letter-spacing: .2px; }
+    header p { margin: 0; opacity: .88; }
+    main { max-width: 1480px; margin: 0 auto; padding: 20px 24px 64px; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .panel-hd {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .panel-hd h2 { font-size: 15px; margin: 0; }
+    .panel-bd { padding: 16px; }
+    .filters { display: grid; grid-template-columns: repeat(6, minmax(130px, auto)) 1fr auto; gap: 10px; align-items: end; }
+    label.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; }
+    input, select, button {
+      height: 34px;
+      border: 1px solid #d0d5dd;
+      border-radius: 8px;
+      padding: 0 10px;
+      background: white;
+      color: var(--ink);
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 650;
+      border-color: var(--blue);
+      background: var(--blue);
+      color: white;
+      padding: 0 14px;
+    }
+    button.secondary { background: white; color: var(--blue); }
+    button.ghost { background: #f9fafb; color: #344054; border-color: #d0d5dd; }
+    button:hover { filter: brightness(.98); }
+    .actions { display: flex; gap: 8px; }
+    .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+    .card .k { color: var(--muted); font-size: 12px; font-weight: 650; }
+    .card .v { font-size: 24px; font-weight: 750; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .card .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .v.bad { color: var(--red); } .v.good { color: var(--green); } .v.warn { color: var(--amber); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-size: 12px; color: var(--muted); background: #f9fafb; font-weight: 700; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr.clickable:hover { background: #f8faff; }
+    tbody tr.selected { background: var(--blue-bg); }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+    .badge.go { color: var(--green); background: var(--green-bg); }
+    .badge.nogo { color: var(--red); background: var(--red-bg); }
+    .badge.insufficient { color: var(--amber); background: var(--amber-bg); }
+    .badge.neutral { color: #344054; background: #f2f4f7; }
+    .badge.blue { color: var(--blue); background: var(--blue-bg); }
+    .ratebar { width: 130px; height: 8px; background: #eaecf0; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .ratebar i { display: block; height: 100%; background: var(--red); border-radius: inherit; }
+    .ratebar.low i { background: #f79009; }
+    .ratebar.zero i { background: #12b76a; }
+    .grid-2 { display: grid; grid-template-columns: 1.05fr .95fr; gap: 16px; }
+    .feature-chip { display: inline-flex; gap: 6px; align-items: center; margin: 0 8px 8px 0; padding: 6px 10px; border: 1px solid #d0d5dd; border-radius: 999px; background: #f9fafb; font-size: 12px; }
+    .feature-chip b { color: var(--purple); font-family: var(--mono); }
+    .feature-chip .lift { color: var(--green); font-weight: 700; }
+    .invariant { border: 1px solid #fedf89; background: var(--amber-bg); color: var(--amber); border-radius: 10px; padding: 10px 12px; font-weight: 700; margin: 8px 0 12px; }
+    .samples { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    pre.json {
+      margin: 0; padding: 12px; background: #101828; color: #e4e7ec; border-radius: 10px;
+      overflow: auto; max-height: 420px; font-family: var(--mono); font-size: 11.5px; line-height: 1.5;
+      white-space: pre;
+    }
+    .sample-meta { display: flex; justify-content: space-between; gap: 8px; margin: 12px 0 6px; font-size: 12px; color: var(--muted); }
+    .diff-line { font-family: var(--mono); font-size: 12px; padding: 4px 0; }
+    .diff-old { color: var(--red); } .diff-new { color: var(--green); }
+    .muted { color: var(--muted); }
+    .right { text-align: right; }
+    .chart-wrap { width: 100%; overflow-x: auto; }
+    svg.chart { width: 100%; min-width: 760px; height: 280px; display: block; }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; }
+    .bug-ok { color: var(--green); font-weight: 700; } .bug-miss { color: var(--red); font-weight: 700; }
+    details { border-top: 1px solid var(--line); padding: 12px 16px; }
+    details:first-of-type { border-top: 0; }
+    summary { cursor: pointer; font-weight: 700; }
+    .kv { display: grid; grid-template-columns: 150px 1fr; gap: 4px 12px; font-size: 13px; }
+    .kv .k { color: var(--muted); }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: #101828; color: white; padding: 10px 14px; border-radius: 10px; opacity: 0; transform: translateY(8px); transition: .2s; pointer-events: none; }
+    .toast.show { opacity: .96; transform: translateY(0); }
+    @media (max-width: 1100px) {
+      .cards { grid-template-columns: repeat(3, 1fr); }
+      .filters { grid-template-columns: repeat(2, 1fr); }
+      .grid-2, .samples { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>轮渡售票 / 排班系统 · Shadow Diff 控制台</h1>
+  <p>线上请求只同步访问老系统；复制流量异步比对新系统。噪声字段、双端错误文案已按规则归一化。</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="panel-bd">
+      <div class="filters">
+        <label class="field">开始日期<input type="date" id="from"></label>
+        <label class="field">结束日期<input type="date" id="to"></label>
+        <label class="field">接口
+          <select id="endpoint"><option value="">全部接口</option></select>
+        </label>
+        <label class="field">新版本
+          <select id="version"><option value="">全部版本</option></select>
+        </label>
+        <label class="field">趋势粒度
+          <select id="bucket"><option value="day">按天</option><option value="hour">按小时</option></select>
+        </label>
+        <label class="field">趋势指标
+          <select id="trend"></select>
+        </label>
+        <div class="actions">
+          <button id="apply">应用筛选</button>
+          <button class="secondary" id="exportJson">导出 JSON</button>
+          <button class="secondary" id="exportCsv">导出 CSV</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <div class="panel-hd">
+      <h2>接口差异率与切新结论</h2>
+      <span class="muted">结论按所选版本；未选版本时取时间范围内最新版本</span>
+    </div>
+    <div class="panel-bd" style="padding:0">
+      <table>
+        <thead><tr>
+          <th>接口</th><th>样本数</th><th>差异请求</th><th>差异率</th><th>差异字段类</th>
+          <th>忽略噪声字段</th><th>切到新系统</th><th>结论依据</th>
+        </tr></thead>
+        <tbody id="endpointRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-hd"><h2>版本差异率</h2><span class="muted">同一接口可在上方筛选；版本号来自实际响应/模拟部署 Profile</span></div>
+    <div class="panel-bd" style="padding:0"><table>
+      <thead><tr><th>新版本</th><th>样本数</th><th>差异请求</th><th>差异率</th><th>忽略噪声字段</th></tr></thead>
+      <tbody id="versionRows"></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-hd">
+      <h2>差异率时间趋势（验证修复前后下降）</h2>
+      <div class="legend"><span><i style="background:#175cd3"></i>差异率</span><span id="trendSub" class="muted"></span></div>
+    </div>
+    <div class="panel-bd"><div class="chart-wrap" id="chart"></div></div>
+  </section>
+
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-hd"><h2>字段差异类别 / 参数共同特征 / 固定差值</h2><span class="muted">点击行查看样例</span></div>
+      <div class="panel-bd" style="padding:0">
+        <table>
+          <thead><tr><th>接口 / 字段</th><th>次数 / 接口占比</th><th>共同特征 Top</th><th>规律</th></tr></thead>
+          <tbody id="classRows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-hd"><h2>差异详情与新旧响应对照</h2><span id="detailTitle" class="muted">请选择左侧差异类别</span></div>
+      <div class="panel-bd" id="detail"><div class="muted">尚未选择差异类别。</div></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-hd"><h2>影子复制健康状态</h2><span class="muted">队列满时丢弃比对任务，也不阻塞线上老系统</span></div>
+    <div class="panel-bd"><div class="kv" id="health"></div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-hd"><h2>验收埋点检出清单</h2><span class="muted">模拟新系统故意埋入的逻辑差异；状态依据当前筛选范围</span></div>
+    <div class="panel-bd" style="padding:0"><table>
+      <thead><tr><th>埋点</th><th>接口</th><th>期望字段</th><th>期望共同特征</th><th>当前筛选</th></tr></thead>
+      <tbody id="bugRows"></tbody>
+    </table></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let report = null;
+let bugs = [];
+let selectedClass = null;
+let healthTimer = null;
+
+function fmtInt(n) { return (n || 0).toLocaleString('zh-CN'); }
+function pct(x, digits=3) {
+  if (!x) return '0%';
+  const v = x * 100;
+  if (v > 0 && v < 0.001) return v.toExponential(2) + '%';
+  return v.toFixed(v < 0.01 ? 4 : digits) + '%';
+}
+function rateClass(x) { return x === 0 ? 'zero' : (x < 0.01 ? 'low' : ''); }
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function queryString() {
+  const p = new URLSearchParams();
+  for (const [k,id] of [['from','from'],['to','to'],['endpoint','endpoint'],['version','version'],['bucket','bucket']]) {
+    const v = $(id).value;
+    if (v) p.set(k, v);
+  }
+  return p.toString();
+}
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function load() {
+  report = await fetchJSON('/api/report?' + queryString());
+  initFilterOptions();
+  render();
+}
+function initFilterOptions() {
+  if (!window.__datesSet && report.range) {
+    $('from').value = report.range.from.slice(0,10);
+    $('to').value = report.range.to.slice(0,10);
+    window.__datesSet = true;
+  }
+  const ep = $('endpoint');
+  if (ep.options.length <= 1) {
+    for (const e of report.endpoints) {
+      const o = document.createElement('option'); o.value=e.endpoint; o.textContent=e.endpoint; ep.appendChild(o);
+    }
+  }
+  const ver = $('version');
+  const currentVals = new Set([...ver.options].map(o=>o.value));
+  for (const v of report.versions) {
+    if (!currentVals.has(v.version)) {
+      const o=document.createElement('option'); o.value=v.version; o.textContent=v.version; ver.appendChild(o);
+    }
+  }
+  renderTrendOptions();
+}
+function renderTrendOptions() {
+  const sel = $('trend');
+  const prev = sel.value || selectedClass || '__overall__';
+  sel.innerHTML = '';
+  let o = document.createElement('option'); o.value='__overall__'; o.textContent='全部接口整体差异率'; sel.appendChild(o);
+  const eg = document.createElement('optgroup'); eg.label='接口';
+  for (const e of report.endpoints) {
+    const x=document.createElement('option'); x.value='endpoint:'+e.endpoint; x.textContent=e.endpoint; eg.appendChild(x);
+  }
+  sel.appendChild(eg);
+  const cg=document.createElement('optgroup'); cg.label='字段差异类别';
+  for (const c of report.classes) {
+    const x=document.createElement('option'); x.value='class:'+c.id;
+    x.textContent=`${c.endpoint} · ${c.field} (${fmtInt(c.count)})`;
+    cg.appendChild(x);
+  }
+  sel.appendChild(cg);
+  sel.value = [...sel.options].some(o=>o.value===prev) ? prev : '__overall__';
+}
+
+function render() {
+  renderCards(); renderEndpoints(); renderVersions(); renderClasses(); renderDetail(); renderChart(); renderBugs();
+}
+function renderCards() {
+  const s=report.summary;
+  const cards=[
+    ['总比对请求', fmtInt(s.total), `时间范围 ${report.range.from.slice(0,10)} ~ ${report.range.to.slice(0,10)}`, ''],
+    ['差异请求', fmtInt(s.diff_requests), pct(s.diff_rate)+' 整体差异率', s.diff_requests?'bad':'good'],
+    ['差异字段类别', fmtInt(s.class_count), '按接口 + 归一化字段 + 类型聚合', s.class_count?'warn':'good'],
+    ['忽略噪声字段', fmtInt(s.noise_ignored), 'trace/时间/节点/token 等，不产生误报', 'good'],
+    ['错误文案字段忽略', fmtInt(s.error_text_ignored), '双端均错时只比较 error.category', ''],
+    ['当前版本数', fmtInt(report.versions.length), report.versions.map(v=>v.version).slice(0,2).join(' / '), ''],
+  ];
+  $('cards').innerHTML = cards.map(([k,v,sub,cls])=>`<div class="card"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="sub">${esc(sub)}</div></div>`).join('');
+}
+function cutoverBadge(d) {
+  if (d.decision==='GO') return '<span class="badge go">✓ 可切新系统</span>';
+  if (d.decision==='NO_GO') return '<span class="badge nogo">✕ 不可切</span>';
+  return '<span class="badge insufficient">? 样本不足</span>';
+}
+function renderEndpoints() {
+  $('endpointRows').innerHTML = report.endpoints.map(e=>{
+    const c=report.cutover.find(x=>x.endpoint===e.endpoint) || {};
+    const rate=pct(e.diff_rate);
+    return `<tr>
+      <td><b>${esc(e.endpoint)}</b></td>
+      <td>${fmtInt(e.total)}</td>
+      <td class="${e.diff_requests?'bad':''}">${fmtInt(e.diff_requests)}</td>
+      <td><b>${rate}</b><div class="ratebar ${rateClass(e.diff_rate)}"><i style="width:${Math.min(100, e.diff_rate*100*20)}%"></i></div></td>
+      <td>${fmtInt(e.class_count)}</td>
+      <td>${fmtInt(e.noise_ignored)}</td>
+      <td>${cutoverBadge(c)}</td>
+      <td class="muted">${esc((c.reasons||[]).join('；'))}<br><span class="badge neutral">目标 ${esc(c.target_version||'-')}</span></td>
+    </tr>`;
+  }).join('');
+}
+function renderVersions() {
+  $('versionRows').innerHTML = report.versions.map(v=>`<tr>
+    <td><span class="badge blue">${esc(v.version)}</span></td>
+    <td>${fmtInt(v.total)}</td><td>${fmtInt(v.diff_requests)}</td>
+    <td><b>${pct(v.diff_rate)}</b></td><td>${fmtInt(v.noise_ignored)}</td>
+  </tr>`).join('') || '<tr><td colspan="5" class="muted">当前筛选无数据</td></tr>';
+}
+function featureChips(c, limit=3) {
+  return (c.features||[]).slice(0,limit).map(f=>
+    `<span class="feature-chip"><b>${esc(f.feature)}=${esc(f.value)}</b> ${(f.affected_rate*100).toFixed(0)}% · lift ${f.lift.toFixed(1)}x</span>`
+  ).join('') || '<span class="muted">无特征</span>';
+}
+function renderClasses() {
+  const rows = report.classes || [];
+  $('classRows').innerHTML = rows.map(c=>`<tr class="clickable ${selectedClass===c.id?'selected':''}" data-id="${c.id}">
+    <td><b>${esc(c.endpoint)}</b><div class="mono">${esc(c.field)}</div><span class="badge neutral">${esc(c.kind)}</span></td>
+    <td>${fmtInt(c.count)}<div class="muted">接口占比 ${pct(c.rate)}</div></td>
+    <td style="min-width:260px">${featureChips(c,2)}</td>
+    <td style="min-width:170px">${c.constant_delta_display ? `<span class="badge nogo">固定差</span><div class="small">${esc(c.constant_delta_display)}</div>` : '<span class="muted">差值不固定 / 类别差异</span>'}</td>
+  </tr>`).join('') || '<tr><td colspan="4" class="muted">当前筛选没有未忽略差异。</td></tr>';
+  document.querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>{
+    selectedClass=tr.dataset.id; $('trend').value='class:'+selectedClass; renderClasses(); renderDetail(); renderChart();
+  });
+}
+function currentClass() { return (report.classes||[]).find(c=>c.id===selectedClass); }
+function renderDetail() {
+  const c=currentClass();
+  if (!c) { $('detailTitle').textContent='请选择左侧差异类别'; $('detail').innerHTML='<div class="muted">尚未选择差异类别。</div>'; return; }
+  $('detailTitle').textContent = `${c.endpoint} · ${c.field}`;
+  const samples=c.samples||[];
+  const sampleHTML = samples.map((s,i)=>{
+    const diffs=(s.diffs||[]).map(d=>`<div class="diff-line">${esc(d.field)} [${esc(d.kind)}] <span class="diff-old">- ${esc(JSON.stringify(d.old))}</span> → <span class="diff-new">+ ${esc(JSON.stringify(d.new))}</span>${d.delta?` Δ=${d.delta}`:''}</div>`).join('');
+    return `<div>
+      <div class="sample-meta"><span>#${i+1} ${esc(s.request_id)} · ${esc(s.version)}</span><span>${esc(s.at)}</span></div>
+      <div>${diffs}</div>
+      <div class="samples">
+        <div><div class="badge nogo">老系统响应</div><pre class="json">${esc(s.old_json)}</pre></div>
+        <div><div class="badge go">新系统响应</div><pre class="json">${esc(s.new_json)}</pre></div>
+      </div>
+    </div>`;
+  }).join('');
+  $('detail').innerHTML = `
+    <div class="kv">
+      <div class="k">归一化字段</div><div class="mono">${esc(c.field)}</div>
+      <div class="k">具体路径</div><div class="mono">${esc(c.representative_path)}</div>
+      <div class="k">差异规模</div><div>${fmtInt(c.count)} 次请求，占该接口 ${pct(c.rate)}</div>
+    </div>
+    ${c.constant_delta_display?`<div class="invariant">📐 ${esc(c.constant_delta_display)}</div>`:''}
+    <h3>请求参数共同特征</h3><div>${featureChips(c,10)}</div>
+    <h3>差值分布</h3><div>${(c.delta_distribution||[]).map(d=>`<span class="badge neutral mono">Δ=${esc(d.delta)} × ${fmtInt(d.count)}</span>`).join(' ')||'<span class="muted">非数值差异</span>'}</div>
+    <h3>新旧响应对照（最多 3 个样例）</h3>
+    ${sampleHTML || '<div class="muted">当前时间/版本筛选没有保留样例；放宽时间或版本后可查看。</div>'}
+  `;
+}
+
+function chartPoint() {
+  const v=$('trend').value || '__overall__';
+  if (v.startsWith('class:')) {
+    const id=v.slice(6); const c=report.classes.find(x=>x.id===id);
+    return {type:'class', id, endpoint:c?.endpoint, label:c?`${c.endpoint} · ${c.field}`:id};
+  }
+  if (v.startsWith('endpoint:')) {
+    const e=v.slice(9); return {type:'endpoint', endpoint:e, label:e};
+  }
+  return {type:'overall', label:'全部接口整体'};
+}
+function renderChart() {
+  if (!report) return;
+  const p=chartPoint(); $('trendSub').textContent=p.label;
+  const rows=report.buckets||[];
+  const pts=rows.map(b=>{
+    let n=b.diff_requests, total=b.total;
+    if (p.type==='endpoint') { n=b.endpoint_diff_requests[p.endpoint]||0; total=b.endpoint_totals[p.endpoint]||0; }
+    if (p.type==='class') { n=(b.class_counts||{})[p.id]||0; total=(b.endpoint_totals||{})[p.endpoint]||0; }
+    return {label:b.label, rate: total?n/total:0, n, total};
+  });
+  $('chart').innerHTML = lineSVG(pts);
+}
+function lineSVG(pts) {
+  const W=980,H=280,L=58,R=18,T=18,B=42;
+  const iw=W-L-R, ih=H-T-B;
+  const maxRaw=Math.max(0.001, ...pts.map(p=>p.rate));
+  const max=maxRaw*1.15;
+  const x=i=>L+(pts.length<=1?iw/2:i*iw/(pts.length-1));
+  const y=v=>T+ih-(v/max)*ih;
+  const grid=[0,.25,.5,.75,1].map(q=>{
+    const yy=T+ih-q*ih; const val=max*q;
+    return `<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#eaecf0"/>
+      <text x="${L-8}" y="${yy+4}" text-anchor="end" font-size="11" fill="#667085">${(val*100).toFixed(max<0.01?3:1)}%</text>`;
+  }).join('');
+  const line=pts.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.rate).toFixed(1)}`).join(' ');
+  const area=`M${x(0)},${T+ih} ` + pts.map((p,i)=>`L${x(i)},${y(p.rate)}`).join(' ') + ` L${x(pts.length-1)},${T+ih} Z`;
+  const dots=pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.rate)}" r="3.5" fill="#175cd3"><title>${esc(p.label)} ${pct(p.rate,4)} (${p.n}/${p.total})</title></circle>`).join('');
+  const labels=pts.map((p,i)=> (i%Math.ceil(pts.length/10||1)===0 || i===pts.length-1) ?
+    `<text x="${x(i)}" y="${H-16}" text-anchor="middle" font-size="11" fill="#667085">${esc(p.label.slice(5))}</text>` : '').join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">
+    ${grid}<path d="${area}" fill="rgba(23,92,211,.10)"/>
+    <path d="${line}" fill="none" stroke="#175cd3" stroke-width="2.5"/>${dots}${labels}
+    <line x1="${L}" y1="${T+ih}" x2="${W-R}" y2="${T+ih}" stroke="#98a2b3"/>
+  </svg>`;
+}
+
+function renderBugs() {
+  $('bugRows').innerHTML = bugs.map(b=>{
+    const found=(report.classes||[]).find(c=>c.endpoint===b.endpoint && c.field===b.expected_field);
+    return `<tr>
+      <td><b>${esc(b.id)}</b><div>${esc(b.title)}</div><span class="badge neutral">${esc(b.severity)}</span></td>
+      <td class="mono">${esc(b.endpoint)}</td><td class="mono">${esc(b.expected_field)}</td><td class="mono">${esc(b.expected_feature)}</td>
+      <td>${found?`<span class="bug-ok">✓ 已检出</span><div class="muted">${fmtInt(found.count)} 次，${pct(found.rate)}</div>`:'<span class="bug-miss">当前范围未出现</span>'}</td>
+    </tr>`;
+  }).join('');
+}
+async function loadHealth() {
+  try {
+    const h=await fetchJSON('/api/health');
+    const x=h.hub||{};
+    $('health').innerHTML = Object.entries({
+      '队列长度/容量': `${fmtInt(x.queue_length)} / ${fmtInt(x.queue_capacity)}`,
+      '已提交': fmtInt(x.submitted), '已完成比对': fmtInt(x.completed), '队列满丢弃': fmtInt(x.dropped),
+      '新系统超时': fmtInt(x.timeouts), '新系统错误': fmtInt(x.new_errors), 'Panic': fmtInt(x.panics),
+      'Worker 数': x.workers, '超时阈值': x.timeout_ms+'ms'
+    }).map(([k,v])=>`<div class="k">${k}</div><div class="mono">${esc(v)}</div>`).join('');
+  } catch(e) { /* page can still work */ }
+}
+
+$('apply').onclick = async ()=>{ selectedClass=null; window.__datesSet=true; await load(); toast('筛选已应用'); };
+$('bucket').onchange = load;
+$('trend').onchange = ()=>{ const v=$('trend').value; if(v.startsWith('class:')) selectedClass=v.slice(6); renderClasses(); renderDetail(); renderChart(); };
+$('exportJson').onclick = ()=>{ location.href='/api/export?format=json&'+queryString(); };
+$('exportCsv').onclick = ()=>{ location.href='/api/export?format=csv&'+queryString(); };
+
+(async function init(){
+  try { bugs=(await fetchJSON('/api/bugs')).bugs || []; } catch(e) { bugs=[]; }
+  await load();
+  loadHealth(); healthTimer=setInterval(loadHealth, 3000);
+})();
+</script>
+</body>
+</html>
